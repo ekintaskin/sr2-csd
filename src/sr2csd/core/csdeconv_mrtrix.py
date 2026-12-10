@@ -1,9 +1,11 @@
-import numpy as np
-import scipy.linalg.lapack as ll
-import scipy.linalg as la
 import warnings
 
+import numpy as np
+import scipy.linalg as la
+import scipy.linalg.lapack as ll
+
 potrf, potrs = ll.get_lapack_funcs(('potrf', 'potrs'))
+
 
 def _solve_cholesky(Q, z):
     L, info = potrf(Q, lower=False, overwrite_a=False, clean=False)
@@ -19,69 +21,57 @@ def _solve_cholesky(Q, z):
         raise ValueError(msg)
     return f
 
+
 def csdeconv_mrtrix(dwsignal, X, B_reg, tau=0.1, convergence=50, eta=1, P=None):
-    r""" 
-    Modified from dipy.reconst.csdeconv.py. 
-    The updated version employs the default parameters in MRtrix3.
+    r"""Super-resolved CSD for one voxel, with MRtrix3's solver settings.
 
-    Constrained-regularized spherical deconvolution (CSD) [1]_
-
-    Deconvolves the axially symmetric single fiber response function `r_rh` in
-    rotational harmonics coefficients from the diffusion weighted signal in
-    `dwsignal`.
+    Adapted from ``dipy.reconst.csdeconv.csdeconv`` [1]_ with the defaults of
+    MRtrix3's ``dwi2fod csd``: amplitudes below 0 (not ``tau`` times the mean)
+    are penalized, the penalty is weighted by ``eta``, and a ridge term
+    ``0.0002 * Q[0, 0]`` keeps each system positive definite.
 
     Parameters
     ----------
-    dwsignal : array
-        Diffusion weighted signals to be deconvolved.
-    X : array
-        Prediction matrix which estimates diffusion weighted signals from FOD
-        coefficients.
-    B_reg : array (N, B)
-        SH basis matrix which maps FOD coefficients to FOD values on the
-        surface of the sphere. B_reg should be scaled to account for lambda.
-    tau : float
-        Threshold controlling the amplitude below which the corresponding fODF
-        is assumed to be zero.  
-    convergence : int
-        Maximum number of iterations to allow the deconvolution to converge.
-    P : ndarray
-        This is an optimization to avoid computing ``dot(X.T, X)`` many times.
-        If the same ``X`` is used many times, ``P`` can be precomputed and
-        passed to this function.
+    dwsignal : ndarray (N,)
+        Diffusion-weighted signal to deconvolve.
+    X : ndarray (N, n_coeffs)
+        Forward matrix from FOD SH coefficients to DW signal.
+    B_reg : ndarray (M, n_coeffs)
+        SH basis sampled on the constraint sphere (scaled by lambda).
+    tau : float, optional
+        Kept for API compatibility with DIPY's ``csdeconv``; it has no effect
+        (the negativity threshold is 0).
+    convergence : int, optional
+        Maximum number of iterations.
+    eta : float, optional
+        Weight of the negativity penalty.
+    P : ndarray, optional
+        Precomputed ``X.T @ X``.
 
     Returns
     -------
-    fodf_sh : ndarray (``(sh_order + 1)*(sh_order + 2)/2``,)
-         Spherical harmonics coefficients of the constrained-regularized fiber
-         ODF.
+    fodf_sh : ndarray (n_coeffs,)
+        FOD SH coefficients.
     num_it : int
-         Number of iterations in the constrained-regularization used for
-         convergence.
-
+        Number of iterations used.
 
     References
     ----------
     .. [1] Tournier, J.D., et al. NeuroImage 2007. Robust determination of the
            fibre orientation distribution in diffusion MRI: Non-negativity
            constrained super-resolved spherical deconvolution.
-    
     """
-
     if P is None:
         P = np.dot(X.T, X)
     z = np.dot(X.T, dwsignal)
 
-
     Pt = P + 0.0002 * P[0,0] * np.eye(P.shape[0])
     fodf_sh = _solve_cholesky(Pt, z)
-    
+
     # For the first iteration we use a smooth FOD that only uses SH orders up
     # to 4 (the first 15 coefficients).
     fodf = np.dot(B_reg[:, :15], fodf_sh[:15])
-    # The mean of an fodf can be computed by taking $Y_{0,0} * coeff_{0,0}$
-    
-    threshold = B_reg[0, 0] * fodf_sh[0] * 0
+    threshold = 0  # MRtrix3; DIPY uses B_reg[0, 0] * fodf_sh[0] * tau
     where_fodf_small = (fodf < threshold).nonzero()[0]
 
     # If the low-order fodf does not have any values less than threshold, the
@@ -100,11 +90,11 @@ def csdeconv_mrtrix(dwsignal, X, B_reg, tau=0.1, convergence=50, eta=1, P=None):
         # sense, this "adds" a measurement, which can help to better estimate
         # the fodf_sh, even if you have more SH coefficients to estimate than
         # actual S measurements.
-        
+
         H = B_reg.take(where_fodf_small, axis=0)
 
         # We use the Cholesky decomposition to solve for the SH coefficients.
-        # Modified employing MRtrix values 
+        # MRtrix3 settings: weight eta on the penalty, plus a small ridge term.
         Q = P + eta * np.dot(H.T, H)
         Q = Q + np.eye(Q.shape[0]) * 0.0002 * Q[0,0]
         fodf_sh = _solve_cholesky(Q, z)
@@ -122,4 +112,3 @@ def csdeconv_mrtrix(dwsignal, X, B_reg, tau=0.1, convergence=50, eta=1, P=None):
         warnings.warn(msg)
 
     return fodf_sh, num_it
-    
