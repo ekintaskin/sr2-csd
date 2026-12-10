@@ -55,6 +55,8 @@ SR2CSDModel(..., use_prior_pipeline=False)
 ---
 
 ## Minimal usage
+
+Single-shell, single-tissue:
 ```python
 from sr2csd import SR2CSDModel
 
@@ -80,16 +82,41 @@ convert the coefficients to the MRtrix3 basis.
 `tau` is accepted for compatibility with DIPY's CSD model but has no effect:
 as in MRtrix3, the CSD negativity threshold is 0.
 
+Multi-shell, multi-tissue (WM, GM, CSF):
+```python
+from dipy.core.gradients import unique_bvals_tolerance
+from dipy.reconst.mcsd import multi_shell_fiber_response
+from sr2csd import MultiShellSR2CSDModel
+
+response = multi_shell_fiber_response(
+    8, bvals=unique_bvals_tolerance(gtab.bvals),
+    wm_rf=response_wm, gm_rf=response_gm, csf_rf=response_csf)
+
+model = MultiShellSR2CSDModel(gtab, response, sh_order=8, rho=1.0)
+fit = model.fit(data, mask=mask)
+fod_sh = fit.shm_coeff                 # WM FOD
+fractions = fit.volume_fractions       # CSF, GM, WM
+```
+
+Here the prior comes from multi-shell multi-tissue CSD (`MultiShellCSDModel`,
+solved with quadprog). Only the WM FOD is denoised and projected; the final QP
+fits all tissues, with the GM and CSF values from MSMT-CSD as their prior.
+
+By default the SH volumes are multiplied by the denoising mask before TV
+denoising; with `denoise_mask_volumes=False` the mask is only used to
+estimate the noise level.
+
 ---
 
 ## Examples
 
 ```bash
 python scripts/run_hardi_ssst.py        # bundled HARDI phantom (data/hardi)
-python scripts/run_sherbrooke_ssst.py   # DIPY's Sherbrooke dataset (downloaded)
+python scripts/run_sherbrooke_ssst.py   # DIPY's Sherbrooke dataset (downloaded), b=3500 shell
+python scripts/run_sherbrooke_msmt.py   # Sherbrooke, all shells, multi-tissue
 ```
 
-Both write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`.
+They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`.
 
 ---
 
@@ -100,10 +127,11 @@ pip install -e ".[dev]"
 pytest
 ```
 
-`tests/test_reference.py` checks each stage against values computed with the
-original research implementation used for the paper
-(`tests/data/hardi_reference.npz`, produced by
-`tests/data/generate_reference.py`).
+`tests/test_reference.py` (single-shell, HARDI phantom) and
+`tests/test_reference_msmt.py` (multi-shell, multi-tissue, Sherbrooke) check
+each stage against values computed with the original research implementation
+used for the paper. The reference values are in `tests/data/*.npz`, produced
+by the `tests/data/generate_reference*.py` scripts.
 
 ---
 

@@ -8,14 +8,16 @@ def denoise_tv_chambolle_K_4d(
     K,
     *,
     mask=None,
+    mask_volumes=True,
     eps=2e-4,
     max_num_iter=200,
 ):
     """TV-Chambolle denoising of each 3D volume of a 4D array.
 
     For each volume, the TV weight is ``K`` times the noise level estimated by
-    ``skimage.restoration.estimate_sigma``. If ``mask`` is given, the volume is
-    multiplied by it and sigma is estimated from the voxels inside it.
+    ``skimage.restoration.estimate_sigma``. If ``mask`` is given, sigma is
+    estimated from the voxels inside it and, if ``mask_volumes`` is True, each
+    volume is multiplied by the mask before denoising (zero outside it).
     """
     data_4d = np.asarray(data_4d)
     if data_4d.ndim != 4:
@@ -32,7 +34,8 @@ def denoise_tv_chambolle_K_4d(
     for v in range(data_4d.shape[3]):
         data_vol = data_4d[..., v]
         if mask is not None:
-            data_vol = data_vol * mask
+            if mask_volumes:
+                data_vol = data_vol * mask
             values = data_vol[mask != 0]
         else:
             values = data_vol.reshape(-1)
@@ -55,6 +58,7 @@ def calibrate_tv_chambolle_4d(
     K_range,
     *,
     mask=None,
+    mask_volumes=True,
     eps=2e-4,
     max_num_iter=200,
 ):
@@ -77,6 +81,7 @@ def calibrate_tv_chambolle_4d(
             data,
             K,
             mask=mask,
+            mask_volumes=mask_volumes,
             eps=eps,
             max_num_iter=max_num_iter,
         )
@@ -96,6 +101,7 @@ def calibrate_and_denoise_tv_chambolle_4d(
     *,
     K_range=None,
     mask=None,
+    mask_volumes=True,
     eps=2e-4,
     max_num_iter=200,
     verbose=False,
@@ -114,6 +120,7 @@ def calibrate_and_denoise_tv_chambolle_4d(
         sh_coeff,
         np.asarray(K_range),
         mask=mask,
+        mask_volumes=mask_volumes,
         eps=eps,
         max_num_iter=max_num_iter,
     )
@@ -125,6 +132,7 @@ def calibrate_and_denoise_tv_chambolle_4d(
         sh_coeff,
         best_params["K"],
         mask=mask,
+        mask_volumes=mask_volumes,
         eps=eps,
         max_num_iter=max_num_iter,
     )
