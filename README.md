@@ -40,6 +40,9 @@ accuracy, spatial coherence, and test–retest reproducibility.
 pip install -e .
 ```
 
+Requires Python ≥ 3.10 and DIPY ≥ 1.7. CI tests Python 3.10–3.14 with the
+latest dependencies, plus the oldest supported DIPY, every week.
+
 Dependencies include `dipy`, `scikit-image`, and `PyWavelets`. The default
 `SR2CSDModel.fit(...)` pipeline uses TV-Chambolle denoising via scikit-image,
 which depends on PyWavelets for sigma estimation.

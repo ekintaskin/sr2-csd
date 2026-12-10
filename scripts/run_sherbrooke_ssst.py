@@ -65,7 +65,7 @@ def main(out_dir):
     data = mppca(data_noisy, patch_radius=2)
     sel_b = np.logical_or(bvals == 0, bvals == 3500)
     data = data[..., sel_b]
-    gtab = gradient_table(bvals[sel_b], bvecs[sel_b])
+    gtab = gradient_table(bvals[sel_b], bvecs=bvecs[sel_b])
 
     response_mask = select_voxel(gtab, data, roi_radii=10, voxel_nb=200)
     response, _ = response_from_mask_ssst(gtab, data, response_mask)

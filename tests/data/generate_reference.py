@@ -71,7 +71,7 @@ def main():
     mask, _ = load_nifti(str(DATA / "mask.nii"))
     bvals = np.loadtxt(DATA / "hardi-scheme.bval", dtype=float)
     bvecs = np.loadtxt(DATA / "hardi-scheme.bvec", dtype=float)
-    gtab = gradient_table(bvals, bvecs)
+    gtab = gradient_table(bvals, bvecs=bvecs)
 
     response_mask = select_voxel(gtab, data, roi_radii=10, voxel_nb=200)
     response, _ = response_from_mask_ssst(gtab, data, response_mask)
