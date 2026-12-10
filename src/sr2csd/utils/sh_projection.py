@@ -2,8 +2,25 @@ import numpy as np
 
 
 def project_sh_coeffs_nonneg(sh_coeff, B_reg, *, threshold=0.0, pinv=None):
-    """
-    Project SH coefficients to non-negative FOD amplitudes and back to SH.
+    """Clip FOD amplitudes from below and refit the SH coefficients.
+
+    FODs are sampled with ``B_reg``, amplitudes below ``threshold`` are set to
+    ``threshold``, and the result is mapped back to SH by least squares.
+
+    Parameters
+    ----------
+    sh_coeff : ndarray (..., n_coeffs)
+        SH coefficients.
+    B_reg : ndarray (M, n_coeffs)
+        SH basis sampled on a sphere.
+    threshold : float, optional
+        Lower bound for the amplitudes.
+    pinv : ndarray (n_coeffs, M), optional
+        Precomputed least-squares inverse of ``B_reg``.
+
+    Returns
+    -------
+    ndarray (..., n_coeffs)
     """
     sh_coeff = np.asarray(sh_coeff)
     B_reg = np.asarray(B_reg)

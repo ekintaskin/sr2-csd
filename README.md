@@ -65,7 +65,42 @@ model = SR2CSDModel(
     eta=1.0,
 )
 fit = model.fit(data, mask=mask)
+fod_sh = fit.shm_coeff  # DIPY (descoteaux07) basis
 ```
+
+`fit` runs the full method: CSD prior → TV denoising with J-invariant
+calibration → non-negative projection → spatially regularized QP. The `mask`
+limits the CSD prior and the denoising; pass `denoise_mask=...` to use a
+different mask for denoising. Use `sr2csd.convert_sh_descoteaux_tournier` to
+convert the coefficients to the MRtrix3 basis.
+
+`tau` is accepted for compatibility with DIPY's CSD model but has no effect:
+as in MRtrix3, the CSD negativity threshold is 0.
+
+---
+
+## Examples
+
+```bash
+python scripts/run_hardi_ssst.py        # bundled HARDI phantom (data/hardi)
+python scripts/run_sherbrooke_ssst.py   # DIPY's Sherbrooke dataset (downloaded)
+```
+
+Both write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`.
+
+---
+
+## Tests
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+`tests/test_reference.py` checks each stage against values computed with the
+original research implementation used for the paper
+(`tests/data/hardi_reference.npz`, produced by
+`tests/data/generate_reference.py`).
 
 ---
 

@@ -11,8 +11,11 @@ def denoise_tv_chambolle_K_4d(
     eps=2e-4,
     max_num_iter=200,
 ):
-    """
-    Denoise a 4D volume using TV-Chambolle, scaling sigma by K per volume.
+    """TV-Chambolle denoising of each 3D volume of a 4D array.
+
+    For each volume, the TV weight is ``K`` times the noise level estimated by
+    ``skimage.restoration.estimate_sigma``. If ``mask`` is given, the volume is
+    multiplied by it and sigma is estimated from the voxels inside it.
     """
     data_4d = np.asarray(data_4d)
     if data_4d.ndim != 4:
@@ -20,7 +23,7 @@ def denoise_tv_chambolle_K_4d(
 
     try:
         from skimage.restoration import denoise_tv_chambolle, estimate_sigma
-    except Exception as exc:  # pragma: no cover - optional dependency
+    except ImportError as exc:  # pragma: no cover
         raise ImportError(
             "scikit-image is required for denoising. Install with `pip install scikit-image`."
         ) from exc
@@ -55,12 +58,14 @@ def calibrate_tv_chambolle_4d(
     eps=2e-4,
     max_num_iter=200,
 ):
-    """
-    Calibrate TV-Chambolle denoising over a range of K values.
+    """Pick ``K`` by self-supervised J-invariant calibration.
+
+    Returns ``(best_params, params_tested, losses)``, where ``best_params`` is
+    a dict ``{"K": value}``.
     """
     try:
         from skimage.restoration import calibrate_denoiser
-    except Exception as exc:  # pragma: no cover - optional dependency
+    except ImportError as exc:  # pragma: no cover
         raise ImportError(
             "scikit-image is required for denoising. Install with `pip install scikit-image`."
         ) from exc
@@ -93,10 +98,11 @@ def calibrate_and_denoise_tv_chambolle_4d(
     mask=None,
     eps=2e-4,
     max_num_iter=200,
-    verbose=True,
+    verbose=False,
 ):
-    """
-    Exact calibration + denoise sequence with timing prints.
+    """Calibrate ``K`` (J-invariance), then denoise with the best value.
+
+    Returns ``(denoised, best_params, params_tested, losses)``.
     """
     if verbose:
         print("J-invariance start time: ", time.asctime())
@@ -104,19 +110,16 @@ def calibrate_and_denoise_tv_chambolle_4d(
     if K_range is None:
         K_range = np.arange(0.25, 5, 0.1)
 
-    K_range = {"K": np.asarray(K_range)}
-
     best_params, parameters_tested, losses = calibrate_tv_chambolle_4d(
         sh_coeff,
-        K_range["K"],
+        np.asarray(K_range),
         mask=mask,
         eps=eps,
         max_num_iter=max_num_iter,
     )
 
     if verbose:
-        print(best_params)
-        print("denoising starting...")
+        print(f"Selected K = {best_params['K']:.2f}; denoising...")
 
     sh_coeff_new = denoise_tv_chambolle_K_4d(
         sh_coeff,
@@ -130,8 +133,3 @@ def calibrate_and_denoise_tv_chambolle_4d(
         print("J-invariance + denoising stop time: ", time.asctime())
 
     return sh_coeff_new, best_params, parameters_tested, losses
-
-
-def denoise_tv_chambolle_4d(*args, **kwargs):
-    """Backward-compatible alias."""
-    return denoise_tv_chambolle_K_4d(*args, **kwargs)

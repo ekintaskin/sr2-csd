@@ -30,3 +30,10 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+  # Raised inside DIPY < 1.8 with SciPy >= 1.15 (hence scipy < 1.17).
+  "ignore:`scipy.special.sph_harm` is deprecated:DeprecationWarning",
+]
