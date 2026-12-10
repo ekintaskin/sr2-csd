@@ -33,7 +33,7 @@ def main(out_dir):
     data_noisy, affine = load_nifti(str(DATA / "data_DWIS_hardi-scheme_SNR-20.nii.gz"))
     bvals = np.loadtxt(DATA / "hardi-scheme.bval", dtype=float)
     bvecs = np.loadtxt(DATA / "hardi-scheme.bvec", dtype=float)
-    gtab = gradient_table(bvals, bvecs)
+    gtab = gradient_table(bvals, bvecs=bvecs)
     mask, _ = load_nifti(str(DATA / "mask.nii"))
 
     # 1) Denoise the diffusion data (MP-PCA).

@@ -22,7 +22,7 @@ def setup():
     bvecs = np.loadtxt(HARDI / "hardi-scheme.bvec", dtype=float)
     data, _ = load_nifti(str(HARDI / "denoised_hardi_SNR-20.nii.gz"))
     mask, _ = load_nifti(str(HARDI / "mask.nii"))
-    return gradient_table(bvals, bvecs), response, data[CROP], mask[CROP]
+    return gradient_table(bvals, bvecs=bvecs), response, data[CROP], mask[CROP]
 
 
 def test_full_pipeline_runs(setup):

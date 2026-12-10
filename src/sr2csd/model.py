@@ -1,3 +1,4 @@
+import inspect
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,14 @@ from .core.fit_qp import fit_qp
 from .utils.denoise import calibrate_and_denoise_tv_chambolle_4d
 from .utils.multi_voxel import multi_voxel_fit_qp
 from .utils.sh_projection import project_sh_coeffs_nonneg
+
+# DIPY 1.9 renamed ``sh_order`` to ``sh_order_max`` (the old name stops working
+# in DIPY 2.0). Pass whichever name the installed DIPY expects.
+_SH_ORDER_ARG = (
+    "sh_order_max"
+    if "sh_order_max" in inspect.signature(ConstrainedSphericalDeconvModel.__init__).parameters
+    else "sh_order"
+)
 
 
 class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
@@ -41,7 +50,7 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
         super().__init__(
             gtab,
             response,
-            sh_order=sh_order,
+            **{_SH_ORDER_ARG: sh_order},
             tau=tau,
             convergence=convergence,
             **kwargs,
@@ -161,7 +170,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         super().__init__(
             gtab,
             response,
-            sh_order=sh_order,
+            **{_SH_ORDER_ARG: sh_order},
             tau=tau,
             convergence=convergence,
             **kwargs,

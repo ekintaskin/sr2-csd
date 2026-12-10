@@ -39,7 +39,7 @@ def ref():
 def gtab():
     bvals = np.loadtxt(HARDI / "hardi-scheme.bval", dtype=float)
     bvecs = np.loadtxt(HARDI / "hardi-scheme.bvec", dtype=float)
-    return gradient_table(bvals, bvecs)
+    return gradient_table(bvals, bvecs=bvecs)
 
 
 @pytest.fixture(scope="module")
