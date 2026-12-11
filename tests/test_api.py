@@ -75,3 +75,20 @@ def test_sh_basis_conversion_is_an_involution():
     sh = np.random.default_rng(0).standard_normal((3, 91))
     np.testing.assert_array_equal(
         convert_sh_descoteaux_tournier(convert_sh_descoteaux_tournier(sh)), sh)
+
+
+def test_parallel_fit_matches_serial(setup):
+    gtab, response, data, mask = setup
+    model = SR2CSDModel(gtab, response, sh_order=8, rho=1.0, denoise_mask=mask,
+                        denoise_k_range=[0.5, 1.0, 2.0])
+    serial = model.fit(data, mask=mask)
+    parallel = model.fit(data, mask=mask, n_jobs=2)
+    np.testing.assert_array_equal(parallel.shm_coeff, serial.shm_coeff)
+    assert parallel[0, 0, 0].model is model
+
+
+def test_n_jobs_zero_is_rejected(setup):
+    gtab, response, data, _ = setup
+    with pytest.raises(ValueError, match="n_jobs"):
+        MRtrixCSDModel(gtab, response, sh_order=8).fit(data, n_jobs=0)
+

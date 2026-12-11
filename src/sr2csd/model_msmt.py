@@ -82,7 +82,7 @@ class MultiShellCSDModel(MultiShellDeconvModel):
         coeff = msmt_csd_qp(data, self._X, self.B_reg, P=self._P)
         return MSDeconvFit(self, coeff, None)
 
-    def fit(self, data, mask=None, verbose=False):
+    def fit(self, data, mask=None, verbose=False, n_jobs=1):
         """Fit the model to a single voxel (1D) or a volume (4D).
 
         Parameters
@@ -93,6 +93,9 @@ class MultiShellCSDModel(MultiShellDeconvModel):
             Boolean 3D mask; voxels outside it are not fitted.
         verbose : bool, optional
             Show a progress bar (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
 
         Returns
         -------
@@ -101,7 +104,7 @@ class MultiShellCSDModel(MultiShellDeconvModel):
             coefficients (CSF, GM, then WM) and ``fit.volume_fractions`` the
             tissue fractions.
         """
-        return self._fit_csd(data, mask=mask, verbose=verbose)
+        return self._fit_csd(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
 
 
 class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
@@ -191,7 +194,7 @@ class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
         coeff = fit_qp(data, prior, rho=self.rho, X=self._X, B_reg=self.B_reg)
         return MSDeconvFit(self, coeff, None)
 
-    def fit_with_prior(self, data, prior_sh, mask=None, verbose=False):
+    def fit_with_prior(self, data, prior_sh, mask=None, verbose=False, n_jobs=1):
         """Run only the QP step, with a precomputed prior.
 
         Parameters
@@ -205,14 +208,17 @@ class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
             Boolean 3D mask; voxels outside it are not fitted.
         verbose : bool, optional
             Show a progress bar (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
         """
         self._prior_sh = self._check_prior_shape(data, prior_sh)
         try:
-            return self._fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
         finally:
             self._prior_sh = None
 
-    def fit(self, data, mask=None, verbose=False):
+    def fit(self, data, mask=None, verbose=False, n_jobs=1):
         """Fit SR²-CSD to a volume (see the class docstring for the steps).
 
         Parameters
@@ -226,6 +232,9 @@ class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
             non-zero voxel, as in the original implementation.
         verbose : bool, optional
             Show progress bars (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
 
         Returns
         -------
@@ -235,11 +244,11 @@ class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
             tissue fractions.
         """
         if not self.use_prior_pipeline:
-            return self._fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
 
         # (1) MSMT-CSD prior
         csd_mask = mask if self.csd_use_mask else None
-        all_sh = self._fit_csd(data, mask=csd_mask, verbose=verbose).all_shm_coeff
+        all_sh = self._fit_csd(data, mask=csd_mask, verbose=verbose, n_jobs=n_jobs).all_shm_coeff
         iso_sh, wm_sh = all_sh[..., : self.n_iso], all_sh[..., self.n_iso :]
 
         # (2) J-invariant calibration + TV denoising of the WM FOD
@@ -254,4 +263,4 @@ class MultiShellSR2CSDModel(_PriorPipelineMixin, MultiShellCSDModel):
 
         # (4) QP over all tissues, with the GM/CSF values from (1) as their prior
         prior_sh = np.concatenate([iso_sh, wm_sh], axis=-1)
-        return self.fit_with_prior(data, prior_sh, mask=None, verbose=verbose)
+        return self.fit_with_prior(data, prior_sh, mask=None, verbose=verbose, n_jobs=n_jobs)
