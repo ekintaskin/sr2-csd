@@ -37,10 +37,17 @@ accuracy, spatial coherence, and test–retest reproducibility.
 
 ## Install
 ```bash
-pip install -e .
+pip install git+https://github.com/ekintaskin/sr2-csd.git
 ```
 
-Requires Python ≥ 3.10 and DIPY ≥ 1.7. CI tests Python 3.10–3.14 with the
+or, to run the example scripts and tests, from a clone:
+```bash
+git clone https://github.com/ekintaskin/sr2-csd.git
+cd sr2-csd
+pip install -e ".[dev]"
+```
+
+Requires Python ≥ 3.11 and DIPY ≥ 1.7. CI tests Python 3.11–3.14 with the
 latest dependencies, plus the oldest supported DIPY, every week.
 
 Dependencies include `dipy`, `scikit-image`, and `PyWavelets`. The default
@@ -134,14 +141,16 @@ pytest
 `tests/test_reference_msmt.py` (multi-shell, multi-tissue, Sherbrooke) check
 each stage against values computed with the original research implementation
 used for the paper. The reference values are in `tests/data/*.npz`, produced
-by the `tests/data/generate_reference*.py` scripts.
+by the `tests/data/generate_reference*.py` scripts. Running the tests does not
+need the research code; only regenerating the reference values does.
 
 ---
 
 ## Status
 
-This repository is under active development.
-The **method is finalized and published**, but the software API may evolve.
+Version 0.1.0 implements the method as published, for single-shell
+single-tissue and multi-shell multi-tissue data. The API may still change in
+later versions; changes will be listed in the GitHub releases.
 
 ---
 
