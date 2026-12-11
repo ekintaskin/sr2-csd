@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,9 +7,18 @@ name = "sr2csd"
 version = "0.1.0"
 description = "SR²-CSD: Spatially Regularized Super-Resolved Constrained Spherical Deconvolution of diffusion MRI data"
 readme = "README.md"
-requires-python = ">=3.10"
-license = {file = "LICENSE"}
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 authors = [{name = "Ekin Taskin"}]
+keywords = ["diffusion MRI", "constrained spherical deconvolution", "fiber orientation distribution", "DIPY"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Medical Science Apps.",
+]
 
 dependencies = [
   "numpy>=1.22",
@@ -21,6 +30,10 @@ dependencies = [
   "quadprog",
   "certifi",  # used by scripts/run_sherbrooke_ssst.py on SSL errors
 ]
+
+[project.urls]
+Repository = "https://github.com/ekintaskin/sr2-csd"
+Paper = "https://doi.org/10.1016/j.neuroimage.2025.121656"
 
 [project.optional-dependencies]
 dev = ["pytest"]
