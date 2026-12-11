@@ -1,15 +1,16 @@
-"""Tools to easily make multi voxel models (SR²-CSD local copy).
+"""Multi-voxel fitting (adapted from ``dipy.reconst.multi_voxel``).
 
-This is kept intentionally close to DIPY's multi_voxel utilities to ease
-future upstreaming. The only substantive change is that tqdm is optional.
+Unlike DIPY's decorator, the wrapped single-voxel fit also receives the voxel
+index, so it can look up per-voxel inputs such as the SR²-CSD prior. The
+progress bar is optional (needs ``tqdm``).
 """
 
 import numpy as np
 from numpy.lib.stride_tricks import as_strided
 
 try:
-    from tqdm import tqdm 
-except Exception: 
+    from tqdm import tqdm
+except ImportError:
     tqdm = None
 
 from dipy.core.ndindex import ndindex
@@ -25,16 +26,15 @@ def _progress_bar(total, verbose: bool):
 
 
 def multi_voxel_fit_qp(single_voxel_fit_qp):
-    """
-    Decorator to turn a single-voxel QP fit into a multi-voxel fit.
+    """Turn a single-voxel fit into one that also accepts volumes.
 
-    Expected single_voxel_fit_qp signature:
-        single_voxel_fit_qp(self, data_1d, ijk, verbose=True) -> fit_object
+    The wrapped method must have the signature
+    ``fit(self, data_1d, ijk, verbose=False) -> fit_object``; ``ijk`` is the
+    voxel index, or None when a single voxel is passed.
     """
     def new_fit_qp(self, data, mask=None, verbose=False):
         # If only one voxel just return a normal fit
         if data.ndim == 1:
-            # For single voxel, pass a dummy index
             return single_voxel_fit_qp(self, data, None, verbose=verbose)
 
         # Make a mask if mask is None
@@ -62,43 +62,6 @@ def multi_voxel_fit_qp(single_voxel_fit_qp):
         return MultiVoxelFit(self, fit_array, mask)
 
     return new_fit_qp
-
-
-def multi_voxel_fit(single_voxel_fit):
-    """Method decorator to turn a single voxel model fit definition into
-    a multi voxel model fit definition.
-    """
-    def new_fit(self, data, mask=None, verbose=False):
-        """Fit method for every voxel in data."""
-        # If only one voxel just return a normal fit
-        if data.ndim == 1:
-            return single_voxel_fit(self, data)
-
-        # Make a mask if mask is None
-        if mask is None:
-            shape = data.shape[:-1]
-            strides = (0,) * len(shape)
-            mask = as_strided(np.array(True), shape=shape, strides=strides)
-        # Check the shape of the mask if mask is not None
-        elif mask.shape != data.shape[:-1]:
-            raise ValueError("mask and data shape do not match")
-
-        # Fit data where mask is True
-        fit_array = np.empty(data.shape[:-1], dtype=object)
-        bar = _progress_bar(np.sum(mask), verbose=verbose)
-
-        for ijk in ndindex(data.shape[:-1]):
-            if mask[ijk]:
-                fit_array[ijk] = single_voxel_fit(self, data[ijk])
-                if bar is not None:
-                    bar.update()
-
-        if bar is not None:
-            bar.close()
-
-        return MultiVoxelFit(self, fit_array, mask)
-
-    return new_fit
 
 
 class MultiVoxelFit(ReconstFit):

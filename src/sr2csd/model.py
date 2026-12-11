@@ -1,26 +1,56 @@
+import inspect
 from pathlib import Path
 
 import numpy as np
 from dipy.reconst.csdeconv import ConstrainedSphericalDeconvModel
 from dipy.reconst.shm import SphHarmFit
 
-from .core.fit_qp import fit_qp
 from .core.csdeconv_mrtrix import csdeconv_mrtrix
+from .core.fit_qp import fit_qp
 from .utils.denoise import calibrate_and_denoise_tv_chambolle_4d
 from .utils.multi_voxel import multi_voxel_fit_qp
 from .utils.sh_projection import project_sh_coeffs_nonneg
 
+# DIPY 1.9 renamed ``sh_order`` to ``sh_order_max`` (the old name stops working
+# in DIPY 2.0). Pass whichever name the installed DIPY expects.
+_SH_ORDER_ARG = (
+    "sh_order_max"
+    if "sh_order_max" in inspect.signature(ConstrainedSphericalDeconvModel.__init__).parameters
+    else "sh_order"
+)
+
 
 class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
-    """
-    CSD model that uses the MRtrix-hyperparameters CSD fitter (csdeconv_mrtrix).
+    """Super-resolved CSD using MRtrix3's solver settings.
+
+    Same model as DIPY's ``ConstrainedSphericalDeconvModel``, but each voxel is
+    fitted with :func:`~sr2csd.core.csdeconv_mrtrix.csdeconv_mrtrix`
+    (negativity threshold 0, weight ``eta`` on the negativity penalty and a
+    small ridge term, as in MRtrix3).
+
+    Parameters
+    ----------
+    gtab : GradientTable
+    response : tuple or AxSymShResponse
+        Single-fiber response, as for DIPY's CSD model.
+    sh_order : int
+        Maximal (even) spherical harmonics order.
+    tau : float, optional
+        Kept for API compatibility with DIPY's CSD model. It has no effect:
+        the negativity threshold is fixed at 0, as in MRtrix3.
+    convergence : int, optional
+        Maximum number of iterations of the super-resolved CSD solver.
+    eta : float, optional
+        Weight of the non-negativity penalty.
+    **kwargs
+        Passed on to ``ConstrainedSphericalDeconvModel`` (e.g. ``reg_sphere``).
     """
 
     def __init__(self, gtab, response, sh_order, *, tau=0.1, convergence=50, eta=1.0, **kwargs):
         super().__init__(
             gtab,
             response,
-            sh_order=sh_order,
+            **{_SH_ORDER_ARG: sh_order},
             tau=tau,
             convergence=convergence,
             **kwargs,
@@ -30,16 +60,12 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
         self.eta = float(eta)
 
     @multi_voxel_fit_qp
-    def fit_csd(self, data, idx=None, verbose=False):
-        """
-        MRtrix-hyperparameters CSD fit for a single voxel, wrapped for volumes.
-        """
+    def _fit_csd(self, data, idx=None, verbose=False):
+        """Fit a single voxel (wrapped to handle volumes)."""
         dwi_data = data[self._where_dwi]
 
         if np.sum(dwi_data) == 0:
-            ncoef = self._X.shape[1]
-            shm_coeff = np.zeros((ncoef,), dtype=float)
-            return SphHarmFit(self, shm_coeff, None)
+            return SphHarmFit(self, np.zeros(self._X.shape[1]), None)
 
         voxel_sh, _ = csdeconv_mrtrix(
             dwi_data,
@@ -50,23 +76,74 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
             eta=self.eta,
             P=self._P,
         )
-
         return SphHarmFit(self, voxel_sh, None)
 
     def fit(self, data, mask=None, verbose=False):
+        """Fit the model to a single voxel (1D) or a volume (4D).
+
+        Parameters
+        ----------
+        data : ndarray
+            Diffusion signal, shape ``(N,)`` or ``(X, Y, Z, N)``.
+        mask : ndarray, optional
+            Boolean 3D mask; voxels outside it are not fitted.
+        verbose : bool, optional
+            Show a progress bar (requires ``tqdm``).
         """
-        Public fit API. Uses the MRtrix-style CSD implementation.
-        """
-        return self.fit_csd(data, mask=mask, verbose=verbose)
+        return self._fit_csd(data, mask=mask, verbose=verbose)
 
 
 class SR2CSDModel(ConstrainedSphericalDeconvModel):
-    """
-    SR²-CSD model implemented on top of DIPY's CSD model.
+    """SR²-CSD: spatially regularized super-resolved CSD.
 
-      1) compute an initial SH estimate (mrtrix-like / projected CSD) per voxel
-      2) run the QP-based SR²-CSD step using that initial estimate as prior
-      3) return a DIPY SphHarmFit
+    ``fit`` runs the full method:
+
+    1. super-resolved CSD (:class:`MRtrixCSDModel`) to get an initial FOD field;
+    2. TV-Chambolle denoising of the SH coefficient volumes, with the strength
+       calibrated by self-supervised J-invariant denoising;
+    3. projection of the denoised FODs onto non-negative amplitudes;
+    4. a quadratic program per voxel that fits the data while staying close
+       (weight ``rho``) to that spatial prior, under non-negativity constraints.
+
+    Parameters
+    ----------
+    gtab : GradientTable
+    response : tuple or AxSymShResponse
+        Single-fiber response, as for DIPY's CSD model.
+    sh_order : int
+        Maximal (even) spherical harmonics order.
+    rho : float
+        Weight of the spatial prior in the QP step (scaled internally by
+        ``max(X)``).
+    tau : float, optional
+        Kept for API compatibility with DIPY's CSD model. It has no effect
+        (see :class:`MRtrixCSDModel`).
+    convergence : int, optional
+        Maximum number of iterations of the CSD prior solver.
+    eta : float, optional
+        Weight of the non-negativity penalty in the CSD prior.
+    use_prior_pipeline : bool, optional
+        If False, ``fit`` skips steps 2-3 and uses the plain CSD estimate of
+        each voxel as its prior.
+    denoise : bool, optional
+        If False, skip step 2 (the CSD prior is projected without denoising).
+    denoise_k_range : array-like, optional
+        Candidate TV weights, as multiples of the estimated noise level.
+        Default ``np.arange(0.25, 5, 0.1)``.
+    denoise_eps, denoise_max_num_iter : optional
+        Stopping criteria of ``skimage.restoration.denoise_tv_chambolle``.
+    denoise_verbose : bool, optional
+        Print timing and the selected K.
+    denoise_mask : ndarray or path, optional
+        3D mask (array or NIfTI path) used for noise estimation and denoising.
+        Defaults to the ``mask`` passed to ``fit``.
+    csd_use_mask : bool, optional
+        Whether the CSD prior is fitted only inside the ``mask`` passed to
+        ``fit``.
+    projection_threshold : float, optional
+        Lower bound applied to FOD amplitudes in step 3.
+    **kwargs
+        Passed on to ``ConstrainedSphericalDeconvModel`` (e.g. ``reg_sphere``).
     """
 
     def __init__(
@@ -84,7 +161,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         denoise_k_range=None,
         denoise_eps=2e-4,
         denoise_max_num_iter=200,
-        denoise_verbose=True,
+        denoise_verbose=False,
         denoise_mask=None,
         csd_use_mask=True,
         projection_threshold=0.0,
@@ -93,7 +170,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         super().__init__(
             gtab,
             response,
-            sh_order=sh_order,
+            **{_SH_ORDER_ARG: sh_order},
             tau=tau,
             convergence=convergence,
             **kwargs,
@@ -116,31 +193,23 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         self.denoise_mask = denoise_mask
         self.csd_use_mask = bool(csd_use_mask)
         self.projection_threshold = float(projection_threshold)
-
+        self._prior_sh = None
 
     @multi_voxel_fit_qp
-    def fit_qp(self, data, idx=None, verbose=False):
+    def _fit_qp(self, data, idx=None, verbose=False):
+        """QP step for a single voxel (wrapped to handle volumes).
+
+        Uses the voxel's entry of ``self._prior_sh`` as prior if set, and the
+        voxel's own CSD estimate otherwise.
         """
-        QP-based fit (SR²-CSD) for a single voxel, wrapped by multi_voxel_fit_qp for volumes.
-        """
-        # keep exactly the same DWI selection behavior
         dwi_data = data[self._where_dwi]
 
-        # match original behavior for empty voxels
         if np.sum(dwi_data) == 0:
-            # coefficient length should match model basis
-            ncoef = self._X.shape[1]
-            shm_coeff = np.zeros((ncoef,), dtype=float)
-            return SphHarmFit(self, shm_coeff, None)
+            return SphHarmFit(self, np.zeros(self._X.shape[1]), None)
 
-        # (1) initial SH estimate (this replaces self.sh_coeff[idx])
-        # If a prior was provided, use it; otherwise run MRtrix-style CSD.
-        prior_sh = None
-        if getattr(self, "_prior_sh", None) is not None:
-            prior_sh = self._prior_sh if idx is None else self._prior_sh[idx]
-
-        if prior_sh is None:
-            # Expecting csdeconv_mrtrix returns (voxel_sh, n_iter).
+        if self._prior_sh is not None:
+            voxel_sh = self._prior_sh if idx is None else self._prior_sh[idx]
+        else:
             voxel_sh, _ = csdeconv_mrtrix(
                 dwi_data,
                 self._X,
@@ -150,10 +219,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
                 eta=self.eta,
                 P=self._P,
             )
-        else:
-            voxel_sh = prior_sh
 
-        # (2) SR²-CSD QP step
         shm_coeff = fit_qp(
             dwi_data,
             voxel_sh,
@@ -162,40 +228,52 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
             B_reg=self.B_reg,
             tau=self.tau,
         )
-
         return SphHarmFit(self, shm_coeff, None)
 
     def fit_with_prior(self, data, prior_sh, mask=None, verbose=False):
-        """
-        Fit SR²-CSD using a precomputed SH prior (e.g., denoised/projected CSD).
+        """Run only the QP step, with a precomputed SH prior.
+
+        Parameters
+        ----------
+        data : ndarray
+            Diffusion signal, shape ``(N,)`` or ``(X, Y, Z, N)``.
+        prior_sh : ndarray
+            Prior SH coefficients, shape ``data.shape[:-1] + (n_coeffs,)``.
+        mask : ndarray, optional
+            Boolean 3D mask; voxels outside it are not fitted.
+        verbose : bool, optional
+            Show a progress bar (requires ``tqdm``).
         """
         prior_sh = np.asarray(prior_sh)
-        ncoef = self._X.shape[1]
-        if data.ndim == 1:
-            if prior_sh.shape != (ncoef,):
-                raise ValueError(
-                    f"prior_sh shape must be ({ncoef},) for 1D data, got {prior_sh.shape}"
-                )
-        else:
-            expected = data.shape[:-1] + (ncoef,)
-            if prior_sh.shape != expected:
-                raise ValueError(
-                    f"prior_sh shape must be {expected} for 4D data, got {prior_sh.shape}"
-                )
+        expected = data.shape[:-1] + (self._X.shape[1],)
+        if prior_sh.shape != expected:
+            raise ValueError(
+                f"prior_sh must have shape {expected}, got {prior_sh.shape}"
+            )
 
         self._prior_sh = prior_sh
         try:
-            return self.fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose)
         finally:
             self._prior_sh = None
 
     def fit(self, data, mask=None, verbose=False):
-        """
-        Public fit API. Uses the QP-based SR²-CSD implementation.
-        If use_prior_pipeline=True, runs CSD -> denoise -> project -> QP.
+        """Fit SR²-CSD to a volume (see the class docstring for the steps).
+
+        Parameters
+        ----------
+        data : ndarray
+            Diffusion signal, shape ``(X, Y, Z, N)`` (or ``(N,)`` when
+            ``use_prior_pipeline=False``).
+        mask : ndarray, optional
+            3D mask. It limits the CSD prior (if ``csd_use_mask``) and is the
+            default ``denoise_mask``. The final QP step is run on every
+            non-zero voxel, as in the original implementation.
+        verbose : bool, optional
+            Show progress bars (requires ``tqdm``).
         """
         if not self.use_prior_pipeline:
-            return self.fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose)
 
         # (1) CSD prior
         csd_model = MRtrixCSDModel(
@@ -207,18 +285,18 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
             eta=self.eta,
         )
         csd_mask = mask if self.csd_use_mask else None
-        csd_fit = csd_model.fit(data, mask=csd_mask, verbose=verbose)
-        sh_coeff = csd_fit.shm_coeff
+        sh_coeff = csd_model.fit(data, mask=csd_mask, verbose=verbose).shm_coeff
 
-        # (2) Denoiser calibration + denoise (optional)
+        # (2) J-invariant calibration + TV denoising
         if self.denoise:
             denoise_mask = self.denoise_mask if self.denoise_mask is not None else mask
             if isinstance(denoise_mask, (str, Path)):
                 from dipy.io.image import load_nifti
+
                 denoise_mask, _ = load_nifti(str(denoise_mask))
-            if denoise_mask is not None and denoise_mask.ndim != 3:
+            if denoise_mask is not None and np.ndim(denoise_mask) != 3:
                 raise ValueError("denoise_mask must be a 3D array or a path to a 3D NIfTI mask.")
-            sh_coeff, best_params, _, _ = calibrate_and_denoise_tv_chambolle_4d(
+            sh_coeff, _, _, _ = calibrate_and_denoise_tv_chambolle_4d(
                 sh_coeff,
                 K_range=self.denoise_k_range,
                 mask=denoise_mask,
@@ -226,18 +304,13 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
                 max_num_iter=self.denoise_max_num_iter,
                 verbose=self.denoise_verbose,
             )
-            if self.denoise_verbose:
-                try:
-                    print(f"Optimal K: {best_params['K']}")
-                except Exception:
-                    print(f"Optimal K: {best_params}")
 
-        # (3) Project + threshold
-        thr_sh_coeff = project_sh_coeffs_nonneg(
+        # (3) Non-negative projection
+        prior_sh = project_sh_coeffs_nonneg(
             sh_coeff,
             csd_model.B_reg,
             threshold=self.projection_threshold,
         )
 
-        # (4) SR²-CSD QP using prior
-        return self.fit_with_prior(data, thr_sh_coeff, mask=None, verbose=verbose)
+        # (4) QP with the spatial prior
+        return self.fit_with_prior(data, prior_sh, mask=None, verbose=verbose)
