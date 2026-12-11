@@ -2,7 +2,7 @@
 
 Usage (after ``pip install -e .``)::
 
-    python scripts/run_sherbrooke_ssst.py [--out-dir results/sherbrooke]
+    python scripts/run_sherbrooke_ssst.py [--out-dir results/sherbrooke] [--n-jobs N]
 
 The dataset is downloaded by DIPY on first use. Writes ``brain_mask.nii.gz``,
 ``csd12.nii.gz`` and ``sr2csd.nii.gz`` (FOD SH coefficients in the MRtrix3 /
@@ -54,7 +54,7 @@ def fetch_sherbrooke():
         return get_fnames("sherbrooke_3shell")
 
 
-def main(out_dir):
+def main(out_dir, n_jobs):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     fraw, fbval, fbvec = fetch_sherbrooke()
@@ -77,12 +77,12 @@ def main(out_dir):
     response_mask = select_voxel(gtab, data, roi_radii=10, voxel_nb=200)
     response, _ = response_from_mask_ssst(gtab, data, response_mask)
 
-    csd_fit = MRtrixCSDModel(gtab, response, **CSD_PARAMS).fit(data)
+    csd_fit = MRtrixCSDModel(gtab, response, **CSD_PARAMS).fit(data, n_jobs=n_jobs)
     save_nifti(str(out_dir / f"csd{LMAX}.nii.gz"),
                convert_sh_descoteaux_tournier(csd_fit.shm_coeff), affine)
 
     sr2csd = SR2CSDModel(gtab, response, rho=1.0, denoise_mask=mask, **CSD_PARAMS)
-    sr2csd_fit = sr2csd.fit(data)
+    sr2csd_fit = sr2csd.fit(data, n_jobs=n_jobs)
     save_nifti(str(out_dir / "sr2csd.nii.gz"),
                convert_sh_descoteaux_tournier(sr2csd_fit.shm_coeff), affine)
 
@@ -92,4 +92,7 @@ def main(out_dir):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out-dir", type=Path, default=ROOT / "results" / "sherbrooke")
-    main(parser.parse_args().out_dir)
+    parser.add_argument("--n-jobs", type=int, default=-1,
+                        help="processes for the voxel-wise fits (default: one per CPU)")
+    args = parser.parse_args()
+    main(args.out_dir, args.n_jobs)

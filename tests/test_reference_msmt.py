@@ -90,3 +90,13 @@ def test_pipeline_on_block(ref, gtab, response):
     assert fit.volume_fractions.shape == (3, 4, 5, 3)
     # Non-negativity of tissue fractions and WM FOD amplitudes.
     assert (np.einsum("ij,...j->...i", model.B_reg, fit.all_shm_coeff) > -1e-8).all()
+
+
+def test_parallel_fit_matches_serial(ref, gtab, response):
+    signals = ref["signals"][:60].reshape(3, 4, 5, -1)
+    model = MultiShellSR2CSDModel(gtab, response, LMAX, rho=1.0,
+                                  denoise_k_range=[0.5, 1.0, 2.0])
+    serial = model.fit(signals)
+    parallel = model.fit(signals, n_jobs=2)
+    np.testing.assert_array_equal(parallel.all_shm_coeff, serial.all_shm_coeff)
+    np.testing.assert_array_equal(parallel.volume_fractions, serial.volume_fractions)

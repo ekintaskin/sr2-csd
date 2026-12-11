@@ -143,7 +143,7 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
         )
         return SphHarmFit(self, voxel_sh, None)
 
-    def fit(self, data, mask=None, verbose=False):
+    def fit(self, data, mask=None, verbose=False, n_jobs=1):
         """Fit the model to a single voxel (1D) or a volume (4D).
 
         Parameters
@@ -154,8 +154,11 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
             Boolean 3D mask; voxels outside it are not fitted.
         verbose : bool, optional
             Show a progress bar (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
         """
-        return self._fit_csd(data, mask=mask, verbose=verbose)
+        return self._fit_csd(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
 
 
 class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
@@ -300,7 +303,7 @@ class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
         )
         return SphHarmFit(self, shm_coeff, None)
 
-    def fit_with_prior(self, data, prior_sh, mask=None, verbose=False):
+    def fit_with_prior(self, data, prior_sh, mask=None, verbose=False, n_jobs=1):
         """Run only the QP step, with a precomputed SH prior.
 
         Parameters
@@ -313,14 +316,17 @@ class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
             Boolean 3D mask; voxels outside it are not fitted.
         verbose : bool, optional
             Show a progress bar (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
         """
         self._prior_sh = self._check_prior_shape(data, prior_sh)
         try:
-            return self._fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
         finally:
             self._prior_sh = None
 
-    def fit(self, data, mask=None, verbose=False):
+    def fit(self, data, mask=None, verbose=False, n_jobs=1):
         """Fit SR²-CSD to a volume (see the class docstring for the steps).
 
         Parameters
@@ -334,9 +340,12 @@ class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
             non-zero voxel, as in the original implementation.
         verbose : bool, optional
             Show progress bars (requires ``tqdm``).
+        n_jobs : int, optional
+            Number of processes for the voxel-wise fits (``-1``: one per
+            CPU). The results do not depend on it.
         """
         if not self.use_prior_pipeline:
-            return self._fit_qp(data, mask=mask, verbose=verbose)
+            return self._fit_qp(data, mask=mask, verbose=verbose, n_jobs=n_jobs)
 
         # (1) CSD prior
         csd_model = MRtrixCSDModel(
@@ -348,7 +357,7 @@ class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
             eta=self.eta,
         )
         csd_mask = mask if self.csd_use_mask else None
-        sh_coeff = csd_model.fit(data, mask=csd_mask, verbose=verbose).shm_coeff
+        sh_coeff = csd_model.fit(data, mask=csd_mask, verbose=verbose, n_jobs=n_jobs).shm_coeff
 
         # (2) J-invariant calibration + TV denoising
         sh_coeff = self._denoise_sh(sh_coeff, mask)
@@ -361,4 +370,4 @@ class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
         )
 
         # (4) QP with the spatial prior
-        return self.fit_with_prior(data, prior_sh, mask=None, verbose=verbose)
+        return self.fit_with_prior(data, prior_sh, mask=None, verbose=verbose, n_jobs=n_jobs)

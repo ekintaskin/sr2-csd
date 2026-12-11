@@ -2,7 +2,7 @@
 
 Usage (after ``pip install -e .``)::
 
-    python scripts/run_hardi_ssst.py [--out-dir results/hardi]
+    python scripts/run_hardi_ssst.py [--out-dir results/hardi] [--n-jobs N]
 
 Writes ``csd12.nii.gz`` and ``sr2csd.nii.gz`` (FOD SH coefficients in the
 MRtrix3 / tournier07 basis, viewable with ``mrview``).
@@ -34,7 +34,7 @@ LMAX = 12
 CSD_PARAMS = dict(sh_order=LMAX, tau=0.1, convergence=30, eta=1.0)
 
 
-def main(out_dir):
+def main(out_dir, n_jobs):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     data_noisy, affine = load_nifti(str(DATA / "data_DWIS_hardi-scheme_SNR-20.nii.gz"))
@@ -51,14 +51,14 @@ def main(out_dir):
     response, _ = response_from_mask_ssst(gtab, data, response_mask)
 
     # 3) Standard (super-resolved) CSD, for comparison.
-    csd_fit = MRtrixCSDModel(gtab, response, **CSD_PARAMS).fit(data)
+    csd_fit = MRtrixCSDModel(gtab, response, **CSD_PARAMS).fit(data, n_jobs=n_jobs)
     save_nifti(str(out_dir / f"csd{LMAX}.nii.gz"),
                convert_sh_descoteaux_tournier(csd_fit.shm_coeff), affine)
 
     # 4) SR²-CSD: CSD prior -> TV denoising (J-invariant calibration inside
     #    `mask`) -> non-negative projection -> spatially regularized QP.
     sr2csd = SR2CSDModel(gtab, response, rho=1.0, denoise_mask=mask, **CSD_PARAMS)
-    sr2csd_fit = sr2csd.fit(data)
+    sr2csd_fit = sr2csd.fit(data, n_jobs=n_jobs)
     save_nifti(str(out_dir / "sr2csd.nii.gz"),
                convert_sh_descoteaux_tournier(sr2csd_fit.shm_coeff), affine)
 
@@ -68,4 +68,7 @@ def main(out_dir):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out-dir", type=Path, default=ROOT / "results" / "hardi")
-    main(parser.parse_args().out_dir)
+    parser.add_argument("--n-jobs", type=int, default=-1,
+                        help="processes for the voxel-wise fits (default: one per CPU)")
+    args = parser.parse_args()
+    main(args.out_dir, args.n_jobs)
