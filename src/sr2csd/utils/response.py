@@ -6,10 +6,9 @@ from dipy.reconst.csdeconv import _mask_from_roi, _roi_in_volume
 from dipy.reconst.dti import TensorModel, fractional_anisotropy
 
 
-def select_voxel(gtab, data, roi_center=None, roi_radii=10,
-                           voxel_nb = 200):
+def select_voxel(gtab, data, roi_center=None, roi_radii=10, voxel_nb=200):
     """
-    Select high-FA voxels within an ROI for response estimation.
+    Select the ``voxel_nb`` highest-FA voxels in an ROI, for response estimation.
 
     Parameters
     ----------
@@ -23,6 +22,11 @@ def select_voxel(gtab, data, roi_center=None, roi_radii=10,
         Radius (or radii) of the ROI in voxels.
     voxel_nb : int, optional
         Number of voxels to select with highest FA.
+
+    Returns
+    -------
+    mask : ndarray (X, Y, Z) of int
+        1 for the selected voxels, 0 elsewhere.
     """
     if len(data.shape) < 4:
         msg = """Data must be 4D (3D image + directions). To use a 2D image,
@@ -46,16 +50,13 @@ def select_voxel(gtab, data, roi_center=None, roi_radii=10,
     fa[np.isnan(fa)] = 0
 
     mask = np.zeros(fa.shape, dtype=np.int64)
-    
     flat = fa.flatten()
     indices = np.argpartition(flat, -voxel_nb)[-voxel_nb:]
     indices = indices[np.argsort(-flat[indices])]
     final_idx = np.unravel_index(indices, fa.shape)
-    mask[final_idx]=1
+    mask[final_idx] = 1
 
     if np.sum(mask) == 0:
-        msg = """No voxel with a FA higher than were found.
-        Try a larger roi or a lower threshold."""
-        warnings.warn(msg, UserWarning)
+        warnings.warn("No voxel was selected. Try a larger ROI.", UserWarning)
 
     return mask

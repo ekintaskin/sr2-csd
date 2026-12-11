@@ -7,19 +7,19 @@ name = "sr2csd"
 version = "0.1.0"
 description = "SR²-CSD: Spatially Regularized Super-Resolved Constrained Spherical Deconvolution of diffusion MRI data"
 readme = "README.md"
-requires-python = ">=3.8,<3.12"
+requires-python = ">=3.10"
 license = {file = "LICENSE"}
 authors = [{name = "Ekin Taskin"}]
 
 dependencies = [
-  "numpy>=1.21, <2.0",
-  "scipy>=1.7, <1.17",
-  "dipy>=1.6,<1.8",
-  "certifi>=2023.0.0",
+  "numpy>=1.22",
+  "scipy>=1.8",
+  "dipy>=1.7",
   "scikit-image>=0.19",
   "PyWavelets>=1.4",
-  "qpsolvers",
-  "quadprog"
+  "qpsolvers>=4.0",
+  "quadprog",
+  "certifi",  # used by scripts/run_sherbrooke_ssst.py on SSL errors
 ]
 
 [project.optional-dependencies]
@@ -30,3 +30,10 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+  # Raised inside old DIPY (< 1.8) with SciPy >= 1.15.
+  "ignore:`scipy.special.sph_harm` is deprecated:DeprecationWarning",
+]
