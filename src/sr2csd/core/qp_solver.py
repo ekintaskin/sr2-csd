@@ -38,3 +38,41 @@ def csdeconv_qp(dwsignal, voxel_sh, rho, X, B_reg):
     G = -np.asarray(B_reg)
     h = np.zeros(G.shape[0])
     return solve_qp(P=P, q=q, G=G, h=h, solver="quadprog")
+
+
+def msmt_csd_qp(signal, X, B_reg, P=None):
+    r"""Multi-shell multi-tissue CSD for one voxel, solved as a QP (quadprog).
+
+    Solves
+
+    .. math::
+
+        \min_f \; \tfrac12 \|X f - s\|^2 \quad \text{s.t.} \quad B_{reg} f \ge 0,
+
+    where ``f`` holds the isotropic tissue coefficients followed by the WM FOD
+    SH coefficients (Jeurissen et al., NeuroImage 2014). This is the MSMT-CSD
+    prior of SR²-CSD; DIPY's ``MultiShellDeconvModel`` solves the same problem
+    with CVXPY instead.
+
+    Parameters
+    ----------
+    signal : ndarray (N,)
+        Diffusion signal, all volumes (including b=0).
+    X : ndarray (N, n_coeffs)
+        Multi-tissue forward matrix.
+    B_reg : ndarray (M, n_coeffs)
+        Constraint matrix: identity on the isotropic compartments, SH basis
+        on a sphere for the WM FOD.
+    P : ndarray, optional
+        Precomputed ``X.T @ X``.
+
+    Returns
+    -------
+    ndarray (n_coeffs,)
+    """
+    if P is None:
+        P = X.T @ X
+    q = -(X.T @ signal)
+    G = -np.asarray(B_reg)
+    h = np.zeros(G.shape[0])
+    return solve_qp(P=P, q=q, G=G, h=h, solver="quadprog")

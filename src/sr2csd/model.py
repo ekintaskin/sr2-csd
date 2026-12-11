@@ -20,6 +20,71 @@ _SH_ORDER_ARG = (
 )
 
 
+class _PriorPipelineMixin:
+    """Settings and denoising step shared by the SR²-CSD models."""
+
+    def _init_prior_pipeline(
+        self,
+        *,
+        rho,
+        use_prior_pipeline,
+        denoise,
+        denoise_k_range,
+        denoise_eps,
+        denoise_max_num_iter,
+        denoise_verbose,
+        denoise_mask,
+        denoise_mask_volumes,
+        csd_use_mask,
+        projection_threshold,
+    ):
+        self.rho = float(rho)
+        self.use_prior_pipeline = bool(use_prior_pipeline)
+        self.denoise = bool(denoise)
+        if denoise_k_range is None:
+            denoise_k_range = np.arange(0.25, 5, 0.1)
+        self.denoise_k_range = np.asarray(denoise_k_range)
+        self.denoise_eps = float(denoise_eps)
+        self.denoise_max_num_iter = int(denoise_max_num_iter)
+        self.denoise_verbose = bool(denoise_verbose)
+        self.denoise_mask = denoise_mask
+        self.denoise_mask_volumes = bool(denoise_mask_volumes)
+        self.csd_use_mask = bool(csd_use_mask)
+        self.projection_threshold = float(projection_threshold)
+        self._prior_sh = None
+
+    def _denoise_sh(self, sh_coeff, mask):
+        """J-invariant calibration + TV denoising of SH coefficient volumes."""
+        if not self.denoise:
+            return sh_coeff
+        denoise_mask = self.denoise_mask if self.denoise_mask is not None else mask
+        if isinstance(denoise_mask, (str, Path)):
+            from dipy.io.image import load_nifti
+
+            denoise_mask, _ = load_nifti(str(denoise_mask))
+        if denoise_mask is not None and np.ndim(denoise_mask) != 3:
+            raise ValueError("denoise_mask must be a 3D array or a path to a 3D NIfTI mask.")
+        denoised, _, _, _ = calibrate_and_denoise_tv_chambolle_4d(
+            sh_coeff,
+            K_range=self.denoise_k_range,
+            mask=denoise_mask,
+            mask_volumes=self.denoise_mask_volumes,
+            eps=self.denoise_eps,
+            max_num_iter=self.denoise_max_num_iter,
+            verbose=self.denoise_verbose,
+        )
+        return denoised
+
+    def _check_prior_shape(self, data, prior_sh):
+        prior_sh = np.asarray(prior_sh)
+        expected = data.shape[:-1] + (self._X.shape[1],)
+        if prior_sh.shape != expected:
+            raise ValueError(
+                f"prior_sh must have shape {expected}, got {prior_sh.shape}"
+            )
+        return prior_sh
+
+
 class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
     """Super-resolved CSD using MRtrix3's solver settings.
 
@@ -93,7 +158,7 @@ class MRtrixCSDModel(ConstrainedSphericalDeconvModel):
         return self._fit_csd(data, mask=mask, verbose=verbose)
 
 
-class SR2CSDModel(ConstrainedSphericalDeconvModel):
+class SR2CSDModel(_PriorPipelineMixin, ConstrainedSphericalDeconvModel):
     """SR²-CSD: spatially regularized super-resolved CSD.
 
     ``fit`` runs the full method:
@@ -137,6 +202,10 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
     denoise_mask : ndarray or path, optional
         3D mask (array or NIfTI path) used for noise estimation and denoising.
         Defaults to the ``mask`` passed to ``fit``.
+    denoise_mask_volumes : bool, optional
+        If True (default), each SH coefficient volume is multiplied by the
+        denoising mask before TV denoising (zero outside it). If False, the
+        mask is only used to estimate the noise level.
     csd_use_mask : bool, optional
         Whether the CSD prior is fitted only inside the ``mask`` passed to
         ``fit``.
@@ -163,6 +232,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         denoise_max_num_iter=200,
         denoise_verbose=False,
         denoise_mask=None,
+        denoise_mask_volumes=True,
         csd_use_mask=True,
         projection_threshold=0.0,
         **kwargs,
@@ -178,22 +248,22 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         self.gtab = gtab
         self.response = response
         self.sh_order = sh_order
-        self.rho = float(rho)
         self.tau = float(tau)
         self.convergence = int(convergence)
         self.eta = float(eta)
-        self.use_prior_pipeline = bool(use_prior_pipeline)
-        self.denoise = bool(denoise)
-        if denoise_k_range is None:
-            denoise_k_range = np.arange(0.25, 5, 0.1)
-        self.denoise_k_range = np.asarray(denoise_k_range)
-        self.denoise_eps = float(denoise_eps)
-        self.denoise_max_num_iter = int(denoise_max_num_iter)
-        self.denoise_verbose = bool(denoise_verbose)
-        self.denoise_mask = denoise_mask
-        self.csd_use_mask = bool(csd_use_mask)
-        self.projection_threshold = float(projection_threshold)
-        self._prior_sh = None
+        self._init_prior_pipeline(
+            rho=rho,
+            use_prior_pipeline=use_prior_pipeline,
+            denoise=denoise,
+            denoise_k_range=denoise_k_range,
+            denoise_eps=denoise_eps,
+            denoise_max_num_iter=denoise_max_num_iter,
+            denoise_verbose=denoise_verbose,
+            denoise_mask=denoise_mask,
+            denoise_mask_volumes=denoise_mask_volumes,
+            csd_use_mask=csd_use_mask,
+            projection_threshold=projection_threshold,
+        )
 
     @multi_voxel_fit_qp
     def _fit_qp(self, data, idx=None, verbose=False):
@@ -244,14 +314,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         verbose : bool, optional
             Show a progress bar (requires ``tqdm``).
         """
-        prior_sh = np.asarray(prior_sh)
-        expected = data.shape[:-1] + (self._X.shape[1],)
-        if prior_sh.shape != expected:
-            raise ValueError(
-                f"prior_sh must have shape {expected}, got {prior_sh.shape}"
-            )
-
-        self._prior_sh = prior_sh
+        self._prior_sh = self._check_prior_shape(data, prior_sh)
         try:
             return self._fit_qp(data, mask=mask, verbose=verbose)
         finally:
@@ -288,22 +351,7 @@ class SR2CSDModel(ConstrainedSphericalDeconvModel):
         sh_coeff = csd_model.fit(data, mask=csd_mask, verbose=verbose).shm_coeff
 
         # (2) J-invariant calibration + TV denoising
-        if self.denoise:
-            denoise_mask = self.denoise_mask if self.denoise_mask is not None else mask
-            if isinstance(denoise_mask, (str, Path)):
-                from dipy.io.image import load_nifti
-
-                denoise_mask, _ = load_nifti(str(denoise_mask))
-            if denoise_mask is not None and np.ndim(denoise_mask) != 3:
-                raise ValueError("denoise_mask must be a 3D array or a path to a 3D NIfTI mask.")
-            sh_coeff, _, _, _ = calibrate_and_denoise_tv_chambolle_4d(
-                sh_coeff,
-                K_range=self.denoise_k_range,
-                mask=denoise_mask,
-                eps=self.denoise_eps,
-                max_num_iter=self.denoise_max_num_iter,
-                verbose=self.denoise_verbose,
-            )
+        sh_coeff = self._denoise_sh(sh_coeff, mask)
 
         # (3) Non-negative projection
         prior_sh = project_sh_coeffs_nonneg(
