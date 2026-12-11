@@ -9,6 +9,11 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+env:
+  # Install compiled dependencies from wheels only, as most users will: fail if
+  # a release has no wheel for a tested Python version instead of building it.
+  PIP_ONLY_BINARY: dipy,numpy,scipy,scikit-image,quadprog,h5py,PyWavelets
+
 jobs:
   tests:
     name: tests (Python ${{ matrix.python-version }}, latest dependencies)
@@ -16,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,13 +38,13 @@ jobs:
         run: pytest
 
   oldest-dependencies:
-    name: tests (Python 3.10, oldest supported DIPY)
+    name: tests (Python 3.11, oldest supported DIPY)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.10"
+          python-version: "3.11"
           cache: pip
       - name: Install package
         run: |
