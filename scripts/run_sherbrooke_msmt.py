@@ -2,7 +2,7 @@
 
 Usage (after ``pip install -e .``)::
 
-    python scripts/run_sherbrooke_msmt.py [--out-dir results/sherbrooke_msmt]
+    python scripts/run_sherbrooke_msmt.py [--out-dir results/sherbrooke_msmt] [--n-jobs N]
 
 The dataset is downloaded by DIPY on first use. Writes ``brain_mask.nii.gz``,
 the WM FODs ``msmt_csd.nii.gz`` and ``sr2csd.nii.gz`` (SH coefficients in the
@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LMAX = 8
 
 
-def main(out_dir):
+def main(out_dir, n_jobs):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     fraw, fbval, fbvec = fetch_sherbrooke()
@@ -71,12 +71,12 @@ def main(out_dir):
     # Zero the background so that voxels outside the brain are skipped.
     data = data * mask[..., None]
 
-    msmt_fit = MultiShellCSDModel(gtab, response, LMAX).fit(data, mask=mask)
+    msmt_fit = MultiShellCSDModel(gtab, response, LMAX).fit(data, mask=mask, n_jobs=n_jobs)
     save_nifti(str(out_dir / "msmt_csd.nii.gz"),
                convert_sh_descoteaux_tournier(msmt_fit.shm_coeff), affine)
 
     model = MultiShellSR2CSDModel(gtab, response, LMAX, rho=1.0, denoise_mask=mask)
-    fit = model.fit(data, mask=mask)
+    fit = model.fit(data, mask=mask, n_jobs=n_jobs)
     save_nifti(str(out_dir / "sr2csd.nii.gz"),
                convert_sh_descoteaux_tournier(fit.shm_coeff), affine)
     save_nifti(str(out_dir / "sr2csd_volume_fractions.nii.gz"),
@@ -88,4 +88,7 @@ def main(out_dir):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out-dir", type=Path, default=ROOT / "results" / "sherbrooke_msmt")
-    main(parser.parse_args().out_dir)
+    parser.add_argument("--n-jobs", type=int, default=-1,
+                        help="processes for the voxel-wise fits (default: one per CPU)")
+    args = parser.parse_args()
+    main(args.out_dir, args.n_jobs)
