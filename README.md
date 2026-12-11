@@ -116,7 +116,10 @@ python scripts/run_sherbrooke_ssst.py   # DIPY's Sherbrooke dataset (downloaded)
 python scripts/run_sherbrooke_msmt.py   # Sherbrooke, all shells, multi-tissue
 ```
 
-They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`.
+They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`. The whole-brain
+multi-shell run takes about an hour and 8 GB of memory. The scripts run with one BLAS
+thread by default (`OMP_NUM_THREADS` etc. are set to 1 unless you set them):
+DIPY's MP-PCA denoising is otherwise many times slower on multi-core machines.
 
 ---
 
