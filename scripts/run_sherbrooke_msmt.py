@@ -11,7 +11,14 @@ WM).
 """
 
 import argparse
+import os
 from pathlib import Path
+
+# MP-PCA runs many small eigendecompositions, which multithreaded BLAS makes
+# many times slower (13 h instead of minutes on Sherbrooke with 24 cores). Use
+# one BLAS thread unless the caller set these variables. Must precede numpy.
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 
 import numpy as np
 from dipy.core.gradients import gradient_table, unique_bvals_tolerance
