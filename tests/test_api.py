@@ -16,8 +16,7 @@ CROP = (slice(20, 28), slice(20, 28), slice(24, 27))
 
 @pytest.fixture(scope="module")
 def setup():
-    with np.load(ROOT / "tests" / "data" / "hardi_reference.npz") as f:
-        response = (f["response_evals"], float(f["response_s0"]))
+    response = (np.array([1.46111e-3, 3.7912e-4, 3.7912e-4]), 1.0005)
     bvals = np.loadtxt(HARDI / "hardi-scheme.bval", dtype=float)
     bvecs = np.loadtxt(HARDI / "hardi-scheme.bvec", dtype=float)
     data, _ = load_nifti(str(HARDI / "denoised_hardi_SNR-20.nii.gz"))
