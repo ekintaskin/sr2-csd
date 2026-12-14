@@ -40,11 +40,11 @@ accuracy, spatial coherence, and test–retest reproducibility.
 pip install git+https://github.com/ekintaskin/sr2-csd.git
 ```
 
-or, to run the example scripts and tests, from a clone:
+or, to run the example scripts, from a clone:
 ```bash
 git clone https://github.com/ekintaskin/sr2-csd.git
 cd sr2-csd
-pip install -e ".[dev]"
+pip install -e .
 ```
 
 Requires Python ≥ 3.11 and DIPY ≥ 1.7. CI tests Python 3.11–3.14 with the
@@ -136,31 +136,6 @@ They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`. The whole-brain
 multi-shell run takes about an hour and 8 GB of memory. The scripts run with one BLAS
 thread by default (`OMP_NUM_THREADS` etc. are set to 1 unless you set them):
 DIPY's MP-PCA denoising is otherwise many times slower on multi-core machines.
-
----
-
-## Tests
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
-
-`tests/test_reference.py` (single-shell, HARDI phantom) and
-`tests/test_reference_msmt.py` (multi-shell, multi-tissue, Sherbrooke) check
-each stage against values computed with the original research implementation
-used for the paper. The reference values are in `tests/data/*.npz`, produced
-by the `tests/data/generate_reference*.py` scripts. Running the tests does not
-need the research code; only regenerating the reference values does.
-
----
-
-## Status
-
-Version 0.2.0 implements the method as published, for single-shell
-single-tissue and multi-shell multi-tissue data, and can fit the voxels in
-parallel. The API may still change in
-later versions; changes will be listed in the GitHub releases.
 
 ---
 
