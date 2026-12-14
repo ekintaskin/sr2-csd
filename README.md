@@ -157,8 +157,9 @@ need the research code; only regenerating the reference values does.
 
 ## Status
 
-Version 0.1.0 implements the method as published, for single-shell
-single-tissue and multi-shell multi-tissue data. The API may still change in
+Version 0.2.0 implements the method as published, for single-shell
+single-tissue and multi-shell multi-tissue data, and can fit the voxels in
+parallel. The API may still change in
 later versions; changes will be listed in the GitHub releases.
 
 ---
