@@ -12,7 +12,7 @@ from .utils.response import select_voxel
 from .utils.sh_basis import convert_sh_descoteaux_tournier
 from .utils.sh_projection import project_sh_coeffs_nonneg
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = (
     "calibrate_and_denoise_tv_chambolle_4d",

@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "If you use this software, please cite the publication below."
 title: "SR²-CSD: Spatially Regularized Super-Resolved Constrained Spherical Deconvolution"
 type: software
-version: 0.1.0
-date-released: 2026-12-11
+version: 0.2.0
+date-released: 2026-12-14
 license: BSD-3-Clause
 repository-code: "https://github.com/ekintaskin/sr2-csd"
 authors:
