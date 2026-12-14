@@ -113,6 +113,15 @@ By default the SH volumes are multiplied by the denoising mask before TV
 denoising; with `denoise_mask_volumes=False` the mask is only used to
 estimate the noise level.
 
+To fit the voxels in parallel, pass `n_jobs` to `fit` (`-1` uses one process per
+CPU). Each voxel is fitted exactly as in the serial loop, so the results are the
+same, bit for bit:
+```python
+fit = model.fit(data, mask=mask, n_jobs=-1)
+```
+In a script, put this code under `if __name__ == "__main__":`, as Python's
+`multiprocessing` requires. Notebooks need nothing special.
+
 ---
 
 ## Examples
