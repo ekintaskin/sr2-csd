@@ -95,8 +95,7 @@ example, from loading the data and estimating the response to saving the FODs.
 calibration → non-negative projection → spatially regularized QP. The `mask`
 limits the CSD prior and the denoising; pass `denoise_mask=...` to use a
 different mask for denoising. The final QP step, however, fits every voxel with
-non-zero signal, including voxels outside the mask. The FODs there are not
-meaningful, so multiply the result by your mask before using it. Use
+non-zero signal, including voxels outside the mask. Use
 `sr2csd.convert_sh_descoteaux_tournier` to convert the coefficients to the MRtrix3
 basis.
 
