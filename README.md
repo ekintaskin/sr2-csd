@@ -88,11 +88,16 @@ fit = model.fit(data, mask=mask)
 fod_sh = fit.shm_coeff  # DIPY (descoteaux07) basis
 ```
 
+See [`scripts/run_hardi_ssst.py`](scripts/run_hardi_ssst.py) for a complete
+example, from loading the data and estimating the response to saving the FODs.
+
 `fit` runs the full method: CSD prior → TV denoising with J-invariant
 calibration → non-negative projection → spatially regularized QP. The `mask`
 limits the CSD prior and the denoising; pass `denoise_mask=...` to use a
-different mask for denoising. Use `sr2csd.convert_sh_descoteaux_tournier` to
-convert the coefficients to the MRtrix3 basis.
+different mask for denoising. The final QP step, however, fits every voxel with
+non-zero signal, including voxels outside the mask. Use
+`sr2csd.convert_sh_descoteaux_tournier` to convert the coefficients to the MRtrix3
+basis.
 
 `tau` is accepted for compatibility with DIPY's CSD model but has no effect:
 as in MRtrix3, the CSD negativity threshold is 0.
