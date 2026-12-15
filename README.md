@@ -26,6 +26,14 @@ SR²-CSD addresses this limitation by:
 This formulation stabilizes super-resolved FOD estimation and improves angular
 accuracy, spatial coherence, and test–retest reproducibility.
 
+![FODs estimated by CSD, Super-CSD and SR²-CSD in a crossing region of the HARDI phantom](docs/fod_comparison_hardi.jpg)
+
+*FODs in a crossing region of the HARDI phantom (single-shell, b = 3000 s/mm², SNR = 15,
+after MP-PCA denoising), from left to right: ground-truth fiber orientations, CSD
+(l<sub>max</sub> = 8), Super-CSD (l<sub>max</sub> = 12) and SR²-CSD (l<sub>max</sub> = 12).
+The red box marks where SR²-CSD resolves small crossing angles better, and the blue box
+where its FODs are more spatially coherent.*
+
 ---
 
 ## Compatibility
@@ -123,10 +131,8 @@ python scripts/run_sherbrooke_ssst.py   # DIPY's Sherbrooke dataset (downloaded)
 python scripts/run_sherbrooke_msmt.py   # Sherbrooke, all shells, multi-tissue
 ```
 
-They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`. The whole-brain
-multi-shell run takes about an hour and 8 GB of memory. The scripts run with one BLAS
-thread by default (`OMP_NUM_THREADS` etc. are set to 1 unless you set them):
-DIPY's MP-PCA denoising is otherwise many times slower on multi-core machines.
+They write CSD and SR²-CSD FODs (MRtrix3 basis) to `results/`. The scripts run with
+one BLAS thread by default (`OMP_NUM_THREADS` etc. are set to 1 unless you set them).
 
 ---
 
